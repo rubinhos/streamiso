@@ -1,11 +1,7 @@
-# The player: Neko's VLC image, plus what Blu-ray menus need.
-#
-# Most Blu-ray menus are Java programs on the disc (BD-J). VLC runs them through libbluray, which needs
-# its BD-J module and a Java runtime; without them VLC skips the menu and plays the film. Java 11 is used
-# on purpose: with Debian's Java 21 or 25, libbluray 1.3.4 starts the disc's program but it stops at the
-# first network check (BD-Live), before the menu. Temurin is the Eclipse Foundation's build of OpenJDK.
+# Player: Neko's VLC image + Java for Blu-ray menus (BD-J, run by libbluray).
+# Java 11 on purpose: with Java 21/25, libbluray 1.3.4 stops at the disc's BD-Live check, before the menu.
 
-# The tested release (see docker-compose.yml, which passes the same one).
+# Tested release. neko-inject.html depends on Neko's page, so check menus and remote keys before changing it.
 ARG NEKO_IMAGE=ghcr.io/m1k1o/neko/vlc:3.2.0@sha256:ced2c475546f831517c910db09b94917acf5370feaf54401564a4a92ec69afa4
 FROM ${NEKO_IMAGE}
 
@@ -41,3 +37,8 @@ RUN set -eux; \
 
 # libbluray looks for Java here
 ENV JAVA_HOME=/opt/java
+
+# Turns SERVER_IP (comma-separated) into Neko's NEKO_WEBRTC_NAT1TO1, then starts Neko as the base image does
+COPY --chmod=755 entrypoint.sh /usr/local/bin/streamiso-entrypoint
+ENTRYPOINT ["/usr/local/bin/streamiso-entrypoint"]
+CMD ["/usr/bin/supervisord", "-c", "/etc/neko/supervisord.conf"]
