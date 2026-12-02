@@ -11,7 +11,7 @@ import (
 func guarded(cfg config.Config, method, target, origin string, header map[string]string) (*httptest.ResponseRecorder, bool) {
 	s := &Server{cfg: cfg}
 	r := httptest.NewRequest(method, target, nil)
-	r.Host = "192.168.1.4:8080"
+	r.Host = "192.168.0.10:8080"
 	if origin != "" {
 		r.Header.Set("Origin", origin)
 	}
@@ -36,11 +36,11 @@ func TestGuard(t *testing.T) {
 		cors    string // Access-Control-Allow-Origin expected ("" for none)
 	}{
 		{"no origin (native app, curl)", closed, "POST", "/api/stop", "", nil, true, ""},
-		{"same origin", closed, "POST", "/api/stop", "http://192.168.1.4:8080", nil, true, ""},
+		{"same origin", closed, "POST", "/api/stop", "http://192.168.0.10:8080", nil, true, ""},
 		{"same origin through a proxy", closed, "POST", "/api/stop", "https://player.example",
 			map[string]string{"X-Forwarded-Host": "player.example"}, true, ""},
 		{"other website", closed, "POST", "/api/stop", "https://evil.example", nil, false, ""},
-		{"other port of the same host", closed, "POST", "/api/stop", "http://192.168.1.4:8081", nil, false, ""},
+		{"other port of the same host", closed, "POST", "/api/stop", "http://192.168.0.10:8081", nil, false, ""},
 		{"sandboxed frame or TV app, no key set", closed, "GET", "/api/player", "null", nil, false, ""},
 		{"pages outside /api/ are not checked", closed, "GET", "/player", "https://evil.example", nil, true, ""},
 
@@ -50,7 +50,7 @@ func TestGuard(t *testing.T) {
 		{"key: in the query (sendBeacon)", keyed, "POST", "/api/stop?key=s3cret", "null", nil, true, "null"},
 		{"key: other website without key", keyed, "POST", "/api/stop", "https://evil.example", nil, false, "https://evil.example"},
 		{"key: preflight is answered", keyed, "OPTIONS", "/api/discs", "null", nil, true, "null"},
-		{"key: same origin needs no key", keyed, "POST", "/api/stop", "http://192.168.1.4:8080", nil, true, ""},
+		{"key: same origin needs no key", keyed, "POST", "/api/stop", "http://192.168.0.10:8080", nil, true, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

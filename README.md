@@ -251,11 +251,15 @@ See the [Roadmap](#roadmap).
 
 Requirements: Docker with Compose v2, and a folder of DVD ISO images and/or audio CD images.
 
-1. Copy `.env.example` to `.env` and set:
-   - `DVD_DIR`: folder with your DVD `.iso` images, and `CD_DIR`: folder with your audio CD images (`.cue` + `.bin`). Subfolders are scanned too. They can be the same folder or different ones, and either can be left out if you have only one kind. (`MEDIA_DIR` still works as a single folder for both.)
+1. Copy `.env.example` to `.env` (keep every line: its values are the defaults) and set:
+   - `DVD_DIR`: folder with your DVD `.iso` images, and `CD_DIR`: folder with your audio CD images (`.cue` + `.bin`). Subfolders are scanned too. They can be the same folder or different ones, and either can be left empty if you have only one kind.
    - `SERVER_IP`: the server's IP on your network (the address your browser/TV uses to reach it)
    - `NEKO_PASSWORD` and `NEKO_ADMIN_PASSWORD`: any passwords of your own, instead of the defaults
    - `API_KEY`, if you will use the TV apps (see [Apps](#apps))
+
+   Or run `make env`: it asks for each setting, with defaults found on this machine (IP and Tailscale IP, free
+   ports, media folders, CPU cores, locale, random passwords), and writes `.env`. Run it again to change settings:
+   the current values become the defaults and the old file is kept as `.env.bak`.
 2. Start it:
 
    ```bash
@@ -269,11 +273,10 @@ Test in a desktop browser first, then on the TV.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DVD_DIR` | `MEDIA_DIR` | Folder with your DVD ISO images, mounted read-only |
-| `CD_DIR` | `MEDIA_DIR` | Folder with your audio CD images (`.cue` + `.bin`), mounted read-only |
+| `DVD_DIR` | empty | Folder with your DVD ISO images, mounted read-only |
+| `CD_DIR` | empty | Folder with your audio CD images (`.cue` + `.bin`), mounted read-only |
 | `BLURAY_DIR` | empty | Folder with your Blu-ray ISO images (unprotected), mounted read-only. Optional: Blu-ray images among the DVDs are recognized anyway. See [Blu-ray](#blu-ray) |
-| `MEDIA_DIR` | empty | One folder for both, used when `DVD_DIR` / `CD_DIR` are not set |
-| `SERVER_IP` | (required) | Server IP on your network; used for WebRTC. Several IPs are separated by spaces, e.g. the LAN IP and the [Tailscale](#watching-from-another-network-tailscale) IP |
+| `SERVER_IP` | (required) | Server IP on your network; used for WebRTC. Several IPs are separated by commas, e.g. the LAN IP and the [Tailscale](#watching-from-another-network-tailscale) IP |
 | `NEKO_PASSWORD` | `neko` | Password the catalog uses to log into the player |
 | `NEKO_ADMIN_PASSWORD` | `change-this-password` | Neko admin password |
 | `CATALOG_PORT` | `8080` | Catalog web UI port |
@@ -307,10 +310,10 @@ with VP8 at 1024x576, and 1.1 with H.264 at 1024x576. If a TV or browser shows a
 has no H.264: switch to VP8 by adding this line to `.env` and running `docker compose up -d`:
 
 ```ini
-COMPOSE_FILE=docker-compose.yml;docker-compose.vp8.yml
+COMPOSE_FILE=docker-compose.yml:docker-compose.vp8.yml
 ```
 
-(With `:` instead of `;` when Docker runs on Linux or macOS.) [`docker-compose.vp8.yml`](docker-compose.vp8.yml) only
+(With `;` instead of `:` when Docker runs on Windows.) [`docker-compose.vp8.yml`](docker-compose.vp8.yml) only
 changes the codec and its encoder settings; the other stream settings still apply.
 
 **Plain video (HLS) for old TVs.** Some TVs cannot use WebRTC at all: LG's webOS 3 TVs (2016–2017, and monitor TVs
@@ -364,7 +367,7 @@ the folder name (when the folder holds a single ISO) and finally the volume labe
 A "one folder per DVD" layout works well:
 
 ```
-/srv/dvds/
+DVD_DIR/
 ├── The Matrix (1999)/
 │   ├── VIDEO_TS.iso
 │   └── cover.jpg
@@ -423,7 +426,7 @@ StreamISO remembers where you stopped, for DVDs and for audio CDs (for CDs, the 
 Put the `.cue` sheet and its `.bin` image anywhere in `CD_DIR`, for example:
 
 ```
-/srv/dvds/Some Album/
+CD_DIR/Some Album/
 ├── Some Album.cue
 ├── Some Album.bin
 └── cover.jpg
@@ -538,10 +541,10 @@ private VPN between your own devices) instead of opening ports on the router.
    Windows server use the Tailscale app for Windows: with the [mirrored networking](#running-on-windows) set up above,
    the ports Docker publishes are reachable on the Tailscale address too.
 2. Find the server's Tailscale IP: `tailscale ip -4` (it starts with `100.` and does not change).
-3. In `.env`, add it to `SERVER_IP` after the LAN IP, separated by a **space**, so devices at home keep working:
+3. In `.env`, add it to `SERVER_IP` after the LAN IP, separated by a **comma**, so devices at home keep working:
 
    ```ini
-   SERVER_IP=192.168.1.4 100.101.102.103
+   SERVER_IP=192.168.0.10,100.101.102.103
    ```
 
    Neko offers the video on every address listed and each viewer uses the one it can reach. Then
@@ -597,7 +600,7 @@ page always opens the bar.
 **Neko's own buttons (resolution, clipboard, picture-in-picture) show up.** StreamISO opens Neko with `cast=1`, which hides them.
 If you use `NEKO_PUBLIC_URL` with a custom front page, make sure the parameter is not stripped.
 
-**The Neko version.** `docker-compose.yml` pins `ghcr.io/m1k1o/neko/vlc` to the release StreamISO was tested with
+**The Neko version.** `neko/Dockerfile` pins `ghcr.io/m1k1o/neko/vlc` to the release StreamISO was tested with
 (3.2.0), because `neko/neko-inject.html` adjusts the inside of Neko's page. To try another one, set `NEKO_IMAGE` in
 `.env` and check the disc menus, the remote's keys and the start button.
 
@@ -637,6 +640,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
 streamiso/
 ├── docker-compose.yml     the two services (catalog, neko)
 ├── .env.example           configuration template
+├── Makefile               make env: asks for the settings and writes .env
 ├── catalog/               the library service (Go, see catalog/README.md)
 │   ├── cmd/catalog/       start-up: puts the pieces together
 │   ├── internal/domain/   the rules: titles, seasons, genres, edits, CD tracks
