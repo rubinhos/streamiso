@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Disc } from "../shared/types";
-import { collapse, discTags, isGroup, layout, parseFilmDisc, parseTitle, resumeText, seasonOf, seenLabels, sorters, subText, visibleList } from "./catalog";
+import { setLanguage } from "../shared/i18n";
+import { collapse, discTags, groupHeading, isGroup, layout, parseFilmDisc, parseTitle, resumeText, seasonOf, seenLabels, sorters, subText, visibleList } from "./catalog";
 import type { Prefs } from "./catalog";
 
 let n = 0;
@@ -43,6 +44,33 @@ describe("titles", () => {
   });
   it("has no season for CDs", () => {
     expect(seasonOf(disc({ kind: "cd", title: "Album S01" }))).toBeNull();
+  });
+});
+
+describe("order", () => {
+  it("puts the seasons of a series in number order, not as text (2 before 10)", () => {
+    const s10 = disc({ title: "The Simpsons", sort_title: "", season: 10, disc: 1 });
+    const s2d2 = disc({ title: "The Simpsons", sort_title: "", season: 2, disc: 2 });
+    const s2d1 = disc({ title: "The Simpsons", sort_title: "", season: 2, disc: 1 });
+    const list = visibleList([s10, s2d2, s2d1], prefs, "", {});
+    expect(list.map((d) => d.id)).toEqual([s2d1.id, s2d2.id, s10.id]);
+    const groups = collapse(list);
+    expect(groups.map((g) => g.season)).toEqual([2, 10]);
+  });
+});
+
+describe("translations", () => {
+  it("follows the server's language, and stays English without one", () => {
+    setLanguage("pt-BR");
+    try {
+      expect(subText(disc({ year: 2004, season: 2, disc: 3 }))).toBe("2004 · T2 D3");
+      expect(groupHeading({ name: "Os Simpsons", season: 10 })).toBe("Os Simpsons – Temporada 10");
+      expect(seenLabels([disc({})], prefs).text).toBe("Assistido");
+      expect(layout([disc({}), disc({})], prefs, "", {}).count).toBe("2 discos");
+    } finally {
+      setLanguage("en-US");
+    }
+    expect(groupHeading({ name: "Friends", season: 2 })).toBe("Friends – Season 2");
   });
 });
 
@@ -94,8 +122,9 @@ describe("layout", () => {
     expect(layout([disc({ watched: true })], { ...prefs, hideSeen: true }, "", {}).empty).toBe("all-seen");
   });
   it("names the eye button by what the library holds", () => {
-    expect(seenLabels([disc({})], { ...prefs, hideSeen: true }).text).toBe("Hide watched");
-    expect(seenLabels([disc({}), disc({ kind: "cd" })], prefs).text).toBe("Show played");
+    expect(seenLabels([disc({})], { ...prefs, hideSeen: true }).text).toBe("Watched");
+    expect(seenLabels([disc({}), disc({ kind: "cd" })], prefs).text).toBe("Watched");
+    expect(seenLabels([disc({ kind: "cd" })], prefs).text).toBe("Listened");
   });
 });
 

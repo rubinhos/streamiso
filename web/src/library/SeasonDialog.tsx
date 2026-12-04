@@ -3,7 +3,8 @@ import type { Ref } from "preact";
 import type { Disc } from "../shared/types";
 import type { DiscActions } from "./Cards";
 import { DiscItem } from "./Cards";
-import { groupHeading, seasonOf } from "./catalog";
+import { t } from "../shared/i18n";
+import { discsText, groupHeading, seasonOf } from "./catalog";
 import { Modal } from "./Modal";
 
 interface Props {
@@ -26,11 +27,11 @@ export function SeasonDialog({ discs, aliases, actions, cardsRef, closeRef, moda
           <div>
             <h2 id="se-heading">{s ? groupHeading(s) : ""}</h2>
             <p id="se-info" class="muted small">
-              {discs.length + (discs.length === 1 ? " disc" : " discs") + (seen ? " · " + seen + " watched" : "")}
+              {discsText(discs.length) + (seen ? " · " + t("{n} watched", { n: seen }) : "")}
             </p>
           </div>
           <div class="spacer" />
-          <button type="button" id="se-close" ref={closeRef} title="Close" aria-label="Close" onClick={onClose}>&#x2715;</button>
+          <button type="button" id="se-close" ref={closeRef} title={t("Close")} aria-label={t("Close")} onClick={onClose}>&#x2715;</button>
         </div>
         <div id="se-cards" ref={cardsRef} class="cards" role="list">
           {discs.map((d) => <DiscItem key={d.id} d={d} aliases={aliases} actions={actions} />)}

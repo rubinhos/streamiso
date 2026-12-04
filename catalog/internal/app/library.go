@@ -97,12 +97,13 @@ func (l *Library) ShownTitle(d *domain.Disc) any {
 	if v, ok := rec["disc"]; ok && v != nil {
 		disc = v
 	}
+	words := domain.SeasonDiscWords(l.metadata.Language())
 	var parts []string
 	if season != nil {
-		parts = append(parts, fmt.Sprintf("Season %v", season))
+		parts = append(parts, fmt.Sprintf("%s %v", words[0], season))
 	}
 	if disc != nil {
-		parts = append(parts, fmt.Sprintf("Disc %v", disc))
+		parts = append(parts, fmt.Sprintf("%s %v", words[1], disc))
 	}
 	if len(parts) == 0 {
 		return name
@@ -195,13 +196,23 @@ func (l *Library) Discs() (discs []map[string]any, genres []string, aliases map[
 	for _, d := range cat.Values() {
 		discs = append(discs, l.DiscView(d, lib))
 	}
-	// by sort title, the order of clients that do not sort themselves (the TV app)
+	// by sort title, the order of clients that do not sort themselves (the TV app). The discs of a series
+	// all have its name alone, so they go by season, then disc: season 2 before season 10.
 	sort.SliceStable(discs, func(i, j int) bool {
 		a, b := compat.Casefold(compat.Str(discs[i]["sort_title"])), compat.Casefold(compat.Str(discs[j]["sort_title"]))
 		if a != b {
 			return a < b
 		}
-		return compat.Casefold(compat.Str(discs[i]["title"])) < compat.Casefold(compat.Str(discs[j]["title"]))
+		if a, b := compat.Casefold(compat.Str(discs[i]["title"])), compat.Casefold(compat.Str(discs[j]["title"])); a != b {
+			return a < b
+		}
+		for _, k := range []string{"season", "disc"} {
+			a, b := numOr(discs[i][k], -1), numOr(discs[j][k], -1)
+			if a != b {
+				return a < b
+			}
+		}
+		return false
 	})
 	// The discs' genres are already tags (see domain.GenreTags). The aliases let a client name its own
 	// English genres (the editor's suggestions, or what was typed) the same way.
@@ -312,3 +323,14 @@ func (l *Library) SaveCover(d *domain.Disc, data []byte) error {
 }
 
 func (l *Library) DeleteCover(d *domain.Disc) { l.covers.DeleteCustom(d.FP) }
+
+// numOr is a disc's number (season, disc), or fallback when it has none.
+func numOr(v any, fallback float64) float64 {
+	if v == nil {
+		return fallback
+	}
+	if n, ok := compat.ToFloat(v); ok {
+		return n
+	}
+	return fallback
+}

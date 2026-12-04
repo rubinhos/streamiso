@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Disc, LibraryAnswer } from "../shared/types";
 import { api, json } from "../shared/api";
 import { focusQuietly } from "../shared/format";
+import { setLanguage, t } from "../shared/i18n";
 import type { DiscActions } from "./Cards";
 import { DiscItem, GroupItem } from "./Cards";
 import type { Prefs } from "./catalog";
@@ -56,6 +57,7 @@ export function Library() {
     try {
       const res = await api<LibraryAnswer>("/api/discs");
       setLoadFailed(false);
+      setLanguage(res.language);
       setData({ discs: res.discs, genres: res.genres, aliases: res.genre_aliases || {}, mediaDir: res.media_dir, tmdb: !!res.tmdb });
       setPrefs((p) => {
         if (p.genre && res.genres.indexOf(p.genre) === -1) {
@@ -144,7 +146,7 @@ export function Library() {
         setTimeout(() => { window.location.href = res.player_url; }, 1200);
       }, () => {
         setOpening(null);
-        alert("Could not open the disc.");
+        alert(t("Could not open the disc."));
       });
     },
     toggleWatched(d) {
@@ -152,7 +154,7 @@ export function Library() {
       updateDisc(d.id, { watched: want });
       api("/api/disc/" + d.id + "/watched", json("POST", { watched: want })).then(null, () => {
         updateDisc(d.id, { watched: !want });
-        alert("Could not save. Please try again.");
+        alert(t("Could not save. Please try again."));
       });
     },
     edit(d) {
@@ -243,16 +245,19 @@ export function Library() {
 
   // ------------------------------------------------------------------ page
   let emptyMessage: any = null;
-  if (loadFailed) emptyMessage = "Could not load the library. Is the service running?";
+  if (loadFailed) emptyMessage = t("Could not load the library. Is the service running?");
   else if (view.empty === "none" && data) {
-    emptyMessage = (
-      <>
-        Nothing found. Put DVD <code>.iso</code> files in your DVD folder and audio CD <code>.cue</code>/<code>.bin</code> files in
-        your CD folder, then click <b>Refresh</b>. Folders in use (inside the container): <code>{data.mediaDir}</code>
-      </>
-    );
-  } else if (view.empty === "no-match") emptyMessage = "Nothing matches these filters.";
-  else if (view.empty === "all-seen") emptyMessage = "Everything here has been played already. Click the eye button to show it.";
+    // the sentence is translated whole; the marked-up parts go back in at their "{name}"
+    const parts: Record<string, any> = {
+      iso: <code>.iso</code>,
+      cue: <><code>.cue</code>/<code>.bin</code></>,
+      refresh: <b>{t("Refresh")}</b>,
+      dirs: <code>{data.mediaDir}</code>,
+    };
+    const text = t("Nothing found. Put DVD {iso} files in your DVD folder and audio CD {cue} files in your CD folder, then click {refresh}. Folders in use (inside the container): {dirs}");
+    emptyMessage = <>{text.split(/(\{\w+\})/).map((p) => (parts[p.slice(1, -1)] && /^\{\w+\}$/.test(p) ? parts[p.slice(1, -1)] : p))}</>;
+  } else if (view.empty === "no-match") emptyMessage = t("Nothing matches these filters.");
+  else if (view.empty === "all-seen") emptyMessage = t("Everything here has been played already. Click the eye button to show it.");
 
   return (
     <>
@@ -290,7 +295,7 @@ export function Library() {
         <div>
           <div class="spinner" />
           <p id="opening-title">{opening}</p>
-          <p class="muted">Opening disc…</p>
+          <p class="muted">{t("Opening disc…")}</p>
         </div>
       </div>
 

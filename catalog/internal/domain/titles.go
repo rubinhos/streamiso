@@ -449,3 +449,21 @@ var (
 	UnderDotRE = regexp.MustCompile(`[_.]+`)
 	yearWordRE = regexp.MustCompile(`^(?:19|20)\d{2}$`)
 )
+
+// seasonDiscWords are the words for "Season" and "Disc" in the player's name of a disc, by language.
+var seasonDiscWords = map[string][2]string{
+	"pt": {"Temporada", "Disco"},
+	"es": {"Temporada", "Disco"},
+	"fr": {"Saison", "Disque"},
+	"de": {"Staffel", "Disc"},
+	"it": {"Stagione", "Disco"},
+}
+
+// SeasonDiscWords gives "Season" and "Disc" in a language ("pt-BR"), English when it has no words for it.
+func SeasonDiscWords(language string) [2]string {
+	base := strings.ToLower(strings.SplitN(strings.ReplaceAll(language, "_", "-"), "-", 2)[0])
+	if w, ok := seasonDiscWords[base]; ok {
+		return w
+	}
+	return [2]string{"Season", "Disc"}
+}

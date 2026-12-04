@@ -54,6 +54,10 @@ func NewMetadata(cfg MetadataConfig, movies ports.MovieDB, music ports.MusicDB, 
 // TMDB tells whether DVDs can be looked up (a TMDB key is set).
 func (m *Metadata) TMDB() bool { return m.cfg.TMDBKey != "" }
 
+// Language is the language of the titles, synopses and genres (TMDB_LANGUAGE, e.g. "pt-BR"); the page's
+// texts follow it.
+func (m *Metadata) Language() string { return m.cfg.TMDBLanguage }
+
 func lang(l string) [2]string { return [2]string{"language", l} }
 
 // numKey is the text of a JSON number as a map key (TMDB ids).

@@ -4,6 +4,7 @@
 
 import type { Disc, Kind } from "../shared/types";
 import { fmtTime } from "../shared/format";
+import { t } from "../shared/i18n";
 
 export interface Prefs {
   sort: SortKey;
@@ -112,7 +113,7 @@ export function seasonOf(d: Disc): SeasonInfo | null {
 
 /** "Friends – Season 2", or just the name of a film on several discs. */
 export function groupHeading(s: { name: string; season: number | null }): string {
-  return s.season === null ? s.name : s.name + " – Season " + s.season;
+  return s.season === null ? s.name : t("{name} – Season {n}", { name: s.name, n: s.season });
 }
 
 export function byDiscNumber(a: Disc, b: Disc): number {
@@ -151,9 +152,18 @@ export function collapse(items: Disc[]): Item[] {
 
 // ------------------------------------------------------------------------- sorting and filtering
 
-/** The sort title set in the editor, or else the title shown. */
+/**
+ * The sort title set in the editor, or else the title shown. The discs of a series all have its name alone
+ * ("The Simpsons", with season and disc apart), so they go by season, then disc: season 2 before season 10.
+ */
 function byTitle(a: Disc, b: Disc): number {
-  return cmpText(a.sort_title || a.title, b.sort_title || b.title) || cmpText(a.title, b.title);
+  return cmpText(a.sort_title || a.title, b.sort_title || b.title) || cmpText(a.title, b.title) || bySeasonAndDisc(a, b);
+}
+
+function bySeasonAndDisc(a: Disc, b: Disc): number {
+  const sa = seasonOf(a);
+  const sb = seasonOf(b);
+  return num(sa && sa.season, -1) - num(sb && sb.season, -1) || num(sa && sa.disc, 0) - num(sb && sb.disc, 0);
 }
 
 export const sorters: Record<SortKey, (a: Disc, b: Disc) => number> = {
@@ -226,7 +236,9 @@ export function cap(s: string): string {
 export function resumeText(d: Disc): string {
   const r = d.resume;
   if (!r) return "";
-  return d.kind === "cd" ? "Continue: track " + r.track + " · " + fmtTime(r.track_time) : "Continue at " + fmtTime(r.time);
+  return d.kind === "cd"
+    ? t("Continue: track {n} · {time}", { n: r.track ?? "", time: fmtTime(r.track_time) })
+    : t("Continue at {time}", { time: fmtTime(r.time) });
 }
 
 /** The line under a card's title. */
@@ -235,13 +247,13 @@ export function subText(d: Disc): string {
   if (d.kind === "cd") {
     if (d.artist) parts.push(d.artist);
     if (d.year) parts.push(d.year);
-    parts.push(d.track_count + (d.track_count === 1 ? " track" : " tracks"));
+    parts.push(t(d.track_count === 1 ? "{n} track" : "{n} tracks", { n: d.track_count }));
     return parts.join(" · ");
   }
   if (d.year) parts.push(d.year);
   const st: string[] = [];
-  if (given(d.season)) st.push("S" + d.season);
-  if (given(d.disc)) st.push("D" + d.disc);
+  if (given(d.season)) st.push(t("S{n}", { n: d.season }));
+  if (given(d.disc)) st.push(t("D{n}", { n: d.disc }));
   if (st.length) parts.push(st.join(" "));
   return parts.join(" · ");
 }
@@ -296,7 +308,7 @@ export function layout(all: Disc[], prefs: Prefs, filter: string, aliases: Recor
   if (progress.length) {
     const onlyCd = progress.every((d) => d.kind === "cd");
     const anyCd = progress.some((d) => d.kind === "cd");
-    sections.push({ title: onlyCd ? "Continue listening" : anyCd ? "Continue" : "Continue watching", items: progress, progress: true });
+    sections.push({ title: t(onlyCd ? "Continue listening" : anyCd ? "Continue" : "Continue watching"), items: progress, progress: true });
   }
   // DVDs and CDs are not mixed. Headings only matter when both exist, or under the "Continue" section.
   const kinds: Record<string, boolean> = {};
@@ -309,11 +321,11 @@ export function layout(all: Disc[], prefs: Prefs, filter: string, aliases: Recor
     const visible = items.filter((it) => !seenHidden(it, prefs));
     hiddenSeen += discCount(items) - discCount(visible);
     shown += discCount(visible);
-    if (visible.length) sections.push({ title: showHeadings ? heading : "", items: visible, progress: false });
+    if (visible.length) sections.push({ title: showHeadings ? t(heading) : "", items: visible, progress: false });
   }
 
   let count = "";
-  if (all.length) count = shown === all.length ? all.length + (all.length === 1 ? " disc" : " discs") : shown + " of " + all.length;
+  if (all.length) count = shown === all.length ? discsText(all.length) : t("{shown} of {all}", { shown, all: all.length });
 
   let empty: Layout["empty"] = null;
   if (!all.length) empty = "none";
@@ -322,14 +334,24 @@ export function layout(all: Disc[], prefs: Prefs, filter: string, aliases: Recor
   return { sections, count, empty };
 }
 
-/** The eye button's texts: "watched" for DVDs, "listened" for CDs, "played" for a mix. */
+/** "1 disc", "12 discs". */
+export function discsText(n: number): string {
+  return t(n === 1 ? "{n} disc" : "{n} discs", { n });
+}
+
+/**
+ * The eye button's texts. Its label names what it hides, like the ribbon on the cards: "Watched" (or
+ * "Listened" when only CDs are listed); it is highlighted (aria-pressed) while they are hidden.
+ */
 export function seenLabels(all: Disc[], prefs: Prefs): { text: string; title: string; aria: string } {
   const hasCd = all.some((d) => d.kind === "cd");
-  const word = prefs.kind === "cd" ? "listened" : prefs.kind === "dvd" || !hasCd ? "watched" : "played";
-  // says what is on screen: "Hide watched" (highlighted) while they are hidden, "Show watched" while shown
+  const hasDvd = all.some((d) => d.kind === "dvd");
+  const which: "Watched" | "Listened" | "Watched and listened" =
+    prefs.kind === "cd" || (!prefs.kind && hasCd && !hasDvd) ? "Listened"
+      : prefs.kind === "dvd" || !hasCd ? "Watched" : "Watched and listened";
   return {
-    text: (prefs.hideSeen ? "Hide " : "Show ") + word,
-    title: prefs.hideSeen ? "The " + word + " ones are hidden: click to show them" : "The " + word + " ones are shown: click to hide them",
-    aria: "Hide " + word,
+    text: t(which === "Listened" ? "Listened" : "Watched"),
+    title: t(which + " discs are " + (prefs.hideSeen ? "hidden: click to show them" : "shown: click to hide them")),
+    aria: t("Hide " + which.toLowerCase()),
   };
 }

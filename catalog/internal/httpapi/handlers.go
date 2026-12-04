@@ -29,7 +29,7 @@ func (s *Server) handleDiscs(w http.ResponseWriter, r *http.Request) {
 		mediaDir = strings.Join(dirs[:len(dirs)-1], ", ") + " and " + dirs[len(dirs)-1]
 	}
 	writeJSON(w, 200, map[string]any{"discs": discs, "genres": genres, "genre_aliases": aliases, "media_dir": mediaDir,
-		"tmdb": s.metadata.TMDB(), "playing": playing})
+		"tmdb": s.metadata.TMDB(), "language": s.metadata.Language(), "playing": playing})
 }
 
 func (s *Server) handleCover(w http.ResponseWriter, r *http.Request) {

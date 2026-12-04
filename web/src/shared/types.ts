@@ -74,6 +74,8 @@ export interface LibraryAnswer {
   genre_aliases: Record<string, string>;
   media_dir: string;
   tmdb: boolean;
+  /** The server's language (TMDB_LANGUAGE, e.g. "pt-BR"): the page's texts follow it. */
+  language?: string;
   playing: string | null;
 }
 

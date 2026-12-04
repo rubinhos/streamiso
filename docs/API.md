@@ -47,11 +47,13 @@ can read that error ("Missing or wrong API key"); without it, no other origin ge
   "genre_aliases": { "Documentary": "Documentário" },
   "media_dir": "/media/dvds and /media/cds",
   "tmdb": true,
+  "language": "pt-BR",
   "playing": "3dca5f54c298"
 }
 ```
 
-`playing` is the id of the disc that is open right now, or `null`.
+`playing` is the id of the disc that is open right now, or `null`. `language` is `TMDB_LANGUAGE`: the web page shows
+its own texts in it ("Temporada 2", "Assistido") when it has them, and in English otherwise.
 
 A disc's `genres` (and `auto.genres`) are tags in `TMDB_LANGUAGE`: a genre in English (typed in the editor, or one TMDB
 does not translate, such as its series genre "Kids") is named in that language, TMDB's series genres that join two
