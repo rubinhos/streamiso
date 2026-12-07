@@ -55,6 +55,9 @@ type Catalog struct {
 	mu        sync.Mutex
 	cat       *domain.Catalog
 	scannedAt time.Time
+	scanning  bool // a rescan runs in the background
+
+	scanMu sync.Mutex // one scan at a time
 
 	// OnScan runs in the background after each scan (the lookups of what is new).
 	OnScan func()
@@ -64,18 +67,50 @@ func NewCatalog(scanner ports.MediaScanner) *Catalog {
 	return &Catalog{scanner: scanner, cat: domain.NewCatalog()}
 }
 
-// Get rescans the folders when the last scan is older than rescanTTL, or when forced.
+// Get is the catalog. The first call, or a forced one, scans the folders and waits for it. Later, once the last
+// scan is older than rescanTTL, the folders are scanned again in the background and Get answers with the last
+// scan meanwhile: a scan opens every new image, which on a large library or a network share takes a while, and
+// the player's status, asked every second, must not wait for it.
 func (c *Catalog) Get(force bool) *domain.Catalog {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if force || time.Since(c.scannedAt) > rescanTTL {
-		c.cat = c.scanner.Scan()
-		c.scannedAt = time.Now()
-		if c.OnScan != nil {
-			go c.OnScan()
-		}
+	if force || c.scannedAt.IsZero() {
+		c.mu.Unlock()
+		return c.scan(force)
 	}
-	return c.cat
+	cat := c.cat
+	if time.Since(c.scannedAt) > rescanTTL && !c.scanning {
+		c.scanning = true
+		go c.scan(false)
+	}
+	c.mu.Unlock()
+	return cat
+}
+
+// scan reads the folders, unless a scan that ended while this one waited for its turn is recent enough.
+func (c *Catalog) scan(force bool) *domain.Catalog {
+	c.scanMu.Lock()
+	defer c.scanMu.Unlock()
+	defer func() {
+		c.mu.Lock()
+		c.scanning = false
+		c.mu.Unlock()
+	}()
+	c.mu.Lock()
+	if !force && !c.scannedAt.IsZero() && time.Since(c.scannedAt) <= rescanTTL {
+		cat := c.cat
+		c.mu.Unlock()
+		return cat
+	}
+	c.mu.Unlock()
+
+	cat := c.scanner.Scan()
+	c.mu.Lock()
+	c.cat, c.scannedAt = cat, time.Now()
+	c.mu.Unlock()
+	if c.OnScan != nil {
+		go c.OnScan()
+	}
+	return cat
 }
 
 // Disc finds a disc by id (nil if there is none).
