@@ -80,17 +80,23 @@ first_dir() {
   return 1
 }
 
+# netstat before lsof: BusyBox's lsof (Alpine) ignores its options and lists every open file, so every port
+# looked taken.
 port_busy() {
   if has ss; then ss -ltn "sport = :$1" 2>/dev/null | tail -n +2 | grep -q .
-  elif has lsof; then lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
   elif has netstat; then netstat -an 2>/dev/null | grep -Eq "[.:]$1[[:space:]].*LISTEN"
+  elif has lsof; then lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null | grep -q .
   else return 1
   fi
 }
 
+# The first free port from $1 on, other than $2. After 100 taken ports, $1 itself: the check is wrong somewhere.
 free_port() {
   p=$1
-  while port_busy "$p" || [ "$p" = "${2:-}" ]; do p=$((p + 1)); done
+  while port_busy "$p" || [ "$p" = "${2:-}" ]; do
+    p=$((p + 1))
+    if [ $((p - $1)) -gt 100 ]; then p=$1; [ "$p" != "${2:-}" ] || p=$((p + 1)); break; fi
+  done
   [ "$p" = "$1" ] || note "port $1 is taken here, so $p is suggested"
   printf '%s' "$p"
 }
@@ -174,6 +180,13 @@ detect_BLURAY_RESOLUTION() {
   fi
 }
 
+# x264 gains little past 4 threads at these sizes; fewer on a smaller CPU.
+detect_ENCODER_THREADS() {
+  n=$(cpus)
+  [ "$n" -ge 1 ] 2>/dev/null || return 1
+  if [ "$n" -lt 4 ]; then note "$n CPU threads here: the encoder gets $n"; printf '%s' "$n"; else printf 4; fi
+}
+
 detect_DVD_MENU_LANGUAGE() { l=$(locale_id) && printf '%s' "${l%%_*}"; }
 
 detect_TMDB_LANGUAGE() {
@@ -235,6 +248,12 @@ valid() {
       is_uint "$val" && [ "$val" -ge 1 ] && [ "$val" -le 120 ] || { bad "frames per second, e.g. 25 or 30"; return 1; } ;;
     *_BITRATE)
       is_uint "$val" && [ "$val" -gt 0 ] || { bad "kbit/s, a whole number"; return 1; } ;;
+    ENCODER_THREADS)
+      is_uint "$val" && [ "$val" -ge 1 ] && [ "$val" -le 64 ] || { bad "a number of threads, e.g. 4"; return 1; } ;;
+    STREAM_KEYINT)
+      [ -z "$val" ] || { is_uint "$val" && [ "$val" -ge 1 ]; } || { bad "empty or frames between keyframes, e.g. 60"; return 1; } ;;
+    STREAM_H264_PROFILE)
+      case $val in ''|constrained-baseline|main|high) ;; *) bad "empty, constrained-baseline, main or high"; return 1 ;; esac ;;
     DVD_DEINTERLACE)
       case $val in yadif|yadif2x|blend|bob|off) ;; *) bad "yadif, yadif2x, blend, bob or off"; return 1 ;; esac ;;
     DVD_*_LANGUAGE)

@@ -8,6 +8,9 @@ export default defineConfig({
   plugins: [preact()],
   base: "/static/",
   build: {
+    // The browsers Vite 5 built for. Vite 7 and later default to newer ones (Chrome 107, Safari 16), which would
+    // leave out older TV browsers and phones that play the stream fine.
+    target: ["es2020", "edge88", "firefox78", "chrome87", "safari14"],
     outDir: "dist",
     emptyOutDir: true,
     rollupOptions: {

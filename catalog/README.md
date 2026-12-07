@@ -72,7 +72,7 @@ docker compose up -d --build
 Everything runs in Docker, with nothing to install. From this folder:
 
 ```sh
-docker run --rm -v "$PWD:/src" -w /src golang:1.24-alpine sh tools/check.sh
+docker run --rm -v "$PWD:/src" -w /src golang:1.26-alpine sh tools/check.sh
 ```
 
 It formats the imports, then runs `go vet` and `go test`. [`internal/golden`](internal/golden) checks the rules

@@ -1,0 +1,92 @@
+# Checks every push to master and every pull request: the catalog (Go), the web page, the compose files, the
+# images and `make env`. Nothing is published.
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: catalog
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: false # no dependencies: the standard library only
+
+      - name: Formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          [ -z "$unformatted" ] || { echo "Not formatted (run gofmt -w):"; echo "$unformatted"; exit 1; }
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Tests, with the race detector
+        run: go test -race ./...
+
+      # Also catches a Go release that no longer gets security fixes.
+      - name: Known vulnerabilities
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci --no-audit --no-fund
+
+      - name: Type-check, test and bundle
+        run: npm run build
+
+      - name: Known vulnerabilities (build tools included)
+        run: npm audit --audit-level=high
+
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: make env writes a .env from the defaults
+        run: |
+          make env YES=1 SERVER_IP=192.168.0.10,100.101.102.103
+          grep -qx 'SERVER_IP=192.168.0.10,100.101.102.103' .env
+
+      - name: The compose files and their overrides
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.vp8.yml config -q
+          RENDER_GID=109 docker compose -f docker-compose.yml -f docker-compose.vaapi.yml config -q
+
+      - name: Build the images
+        run: docker compose -f docker-compose.yml build
+
+      - name: The catalog starts and answers
+        run: |
+          docker run -d --name catalog -p 8080:8080 streamiso-catalog
+          for i in $(seq 1 20); do curl -sf http://localhost:8080/healthz && break; sleep 1; done
+          curl -sf http://localhost:8080/ | grep -q '<div id="app"' || { docker logs catalog; exit 1; }
+          [ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: rebind.example.com' http://localhost:8080/api/player)" = 403 ]

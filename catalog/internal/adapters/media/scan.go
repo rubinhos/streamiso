@@ -24,6 +24,9 @@ type Scanner struct {
 
 	warnMu sync.Mutex
 	warned map[string]bool // cue sheets already reported as unusable
+
+	cacheMu sync.Mutex
+	cache   map[string]isoHeader // what the last scan read inside each image, by path
 }
 
 func New(dvdDir, cdDir, blurayDir string) *Scanner {
@@ -304,34 +307,65 @@ func (s *Scanner) isoRoots() []isoRoot {
 	return roots
 }
 
-// scanISO turns one DVD or Blu-ray image into a disc entry.
-func scanISO(root isoRoot, p string, perDir map[string]int) *domain.Disc {
-	rel := relPosix(root.dir, p)
-	id := sha1Hex([]byte(root.idPrefix + rel))[:12]
-	format, state := "", p
-	label := ""
-	pvd := readPVD(p)
-	if pvd != nil {
+// isoHeader is what a scan reads inside an image: its volume label, its volume descriptor (the source of its
+// fingerprint, nil if there is none) and whether it is a Blu-ray. It is kept for the next scans until the
+// file's size or modification time changes, so a rescan reads no image twice.
+type isoHeader struct {
+	size, mtime int64 // the file's, when it was read
+	label       string
+	pvd         []byte
+	bluray      bool
+}
+
+// readISOHeader opens the image p and reads its header. size and mtime are the file's.
+func readISOHeader(p string, size, mtime int64) isoHeader {
+	h := isoHeader{size: size, mtime: mtime}
+	h.pvd = readPVD(p)
+	if h.pvd != nil {
 		var b strings.Builder
-		for _, c := range pvd[40:72] {
+		for _, c := range h.pvd[40:72] {
 			if c < 0x80 {
 				b.WriteByte(c)
 			}
 		}
-		label = compat.Strip(b.String())
+		h.label = compat.Strip(b.String())
 	}
 	if bluray, udf := udfVolume(p); bluray {
-		format, state = "bluray", "bluray:"+p
+		h.bluray = true
 		if udf != nil {
-			pvd = udf
+			h.pvd = udf
 			if l := udfLabel(udf); l != "" {
-				label = l
+				h.label = l
 			}
 		}
 	}
-	var size, added int64
+	return h
+}
+
+// header is the header of the image p: from the last scan if the file has not changed since, else read now. It
+// is also put in next, the cache of the scan running.
+func (s *Scanner) header(p string, next map[string]isoHeader) (h isoHeader, size, added int64) {
 	if st, err := os.Stat(p); err == nil {
-		size, added = st.Size(), st.ModTime().Unix()
+		size, added = st.Size(), st.ModTime().UnixNano()
+	}
+	s.cacheMu.Lock()
+	h, ok := s.cache[p]
+	s.cacheMu.Unlock()
+	if !ok || h.size != size || h.mtime != added || size == 0 {
+		h = readISOHeader(p, size, added)
+	}
+	next[p] = h
+	return h, size, added / int64(1e9)
+}
+
+// scanISO turns one DVD or Blu-ray image into a disc entry. next collects the headers read (see header).
+func (s *Scanner) scanISO(root isoRoot, p string, perDir map[string]int, next map[string]isoHeader) *domain.Disc {
+	rel := relPosix(root.dir, p)
+	id := sha1Hex([]byte(root.idPrefix + rel))[:12]
+	h, size, added := s.header(p, next)
+	format, state, label, pvd := "", p, h.label, h.pvd
+	if h.bluray {
+		format, state = "bluray", "bluray:"+p
 	}
 	// Fingerprint: the volume descriptor (label, creation date, volume size...) plus the file
 	// size. Survives renaming/moving the ISO.
@@ -404,11 +438,15 @@ func (s *Scanner) Scan() *domain.Catalog {
 			found.Put(d)
 		}
 	}
+	next := map[string]isoHeader{}
 	for i, r := range roots {
 		for _, p := range isos[i] {
-			found.Put(scanISO(r, p, perDir))
+			found.Put(s.scanISO(r, p, perDir, next))
 		}
 	}
+	s.cacheMu.Lock()
+	s.cache = next // images that are gone leave the cache
+	s.cacheMu.Unlock()
 	return found
 }
 

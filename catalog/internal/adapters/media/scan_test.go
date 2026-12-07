@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // writeImage writes a sparse disc image whose sectors (2048 bytes) start with the given bytes.
@@ -99,6 +100,47 @@ func TestScanOnceWhenFoldersAreTheSame(t *testing.T) {
 	writeImage(t, filepath.Join(media, "B.iso"), blurayImage("B"))
 	if n := New(media, media, media).Scan().Len(); n != 2 {
 		t.Errorf("MEDIA_DIR for everything: found %d discs, want 2", n)
+	}
+}
+
+func TestRescanReadsOnlyChangedImages(t *testing.T) {
+	media := t.TempDir()
+	p := filepath.Join(media, "A.iso")
+	writeImage(t, p, dvdImage("FIRST"))
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := os.Chtimes(p, when, when); err != nil {
+		t.Fatal(err)
+	}
+	s := New(media, "", "")
+	label := func() string { return s.Scan().Values()[0].Label }
+	if got := label(); got != "FIRST" {
+		t.Fatalf("label = %q, want FIRST", got)
+	}
+
+	// Same size and time: the image is not opened again, so a new label inside goes unseen.
+	writeImage(t, p, dvdImage("SECOND"))
+	if err := os.Chtimes(p, when, when); err != nil {
+		t.Fatal(err)
+	}
+	if got := label(); got != "FIRST" {
+		t.Fatalf("unchanged file: label = %q, want the cached FIRST", got)
+	}
+
+	// A new modification time: read again.
+	later := when.Add(time.Minute)
+	if err := os.Chtimes(p, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if got := label(); got != "SECOND" {
+		t.Fatalf("changed file: label = %q, want SECOND", got)
+	}
+
+	// A removed image leaves the cache.
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.Scan().Len(); n != 0 || len(s.cache) != 0 {
+		t.Fatalf("after removing it: %d discs, %d cached headers, want 0 and 0", n, len(s.cache))
 	}
 }
 

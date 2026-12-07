@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
-  <img alt="Go 1.24" src="https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white">
+  <img alt="Go 1.26" src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white">
   <img alt="Vibe coded" src="https://img.shields.io/badge/vibe-coded-ff69b4">
   <img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue">
   <img alt="Status: early prototype" src="https://img.shields.io/badge/status-early%20prototype-orange">
@@ -25,7 +25,7 @@ and plays them with the original menus, extras, audio tracks and subtitles. Play
 (VLC + libdvdnav) running on your server and streamed to the browser over WebRTC, so a TV or any device with a
 modern browser can use your discs without decoding anything itself.
 
-> **Status: early prototype (v0.6).** Built for a single viewer on a home network. See [Limitations and security](#limitations-and-security).
+> **Status: early prototype (v0.7).** Built for a single viewer on a home network. See [Limitations and security](#limitations-and-security).
 
 ## Screenshots
 
@@ -95,7 +95,7 @@ The server does the work that an old DVD player would do, and any screen with a 
 - Remembers where you stopped, for DVDs and CDs (track and time). Discs in progress are listed first, under **Continue watching**, with a progress bar on the poster: click to continue, **↺** to start over, **✕** to remove it from the list (it then starts over)
 
 **Setup**
-- Docker Compose, no GPU required, no build step for the front end
+- Docker Compose, no GPU required, nothing to install besides Docker (the web page is built inside the image)
 - Separate folders for DVDs and CDs (`DVD_DIR`, `CD_DIR`)
 
 ## How it works
@@ -130,17 +130,18 @@ Some of the decisions behind the code, for anyone reading or contributing:
 
 ## Technical overview
 
-**Languages and sizes** (about 7,700 lines in total, without documentation)
+**Languages and sizes** (about 11,900 lines in total, without documentation)
 
 | Language | Where | Lines |
 |---|---|---|
-| Go 1.24 | `catalog/cmd`, `catalog/internal`: HTTP API, use cases, rules, and the adapters for files, VLC, Neko, TMDB and MusicBrainz | ~6,770 |
+| Go 1.26 | `catalog/cmd`, `catalog/internal`: HTTP API, use cases, rules, and the adapters for files, VLC, Neko, TMDB and MusicBrainz (with ~690 lines of tests) | ~7,220 |
 | TypeScript + Preact | `web/src`: the library and the player pages | ~2,870 |
 | JavaScript | `neko/neko-inject.html` (bridge between the stream and the player page) | ~200 |
 | CSS | `web/src/library/library.css`, `web/src/player/player.css` | ~630 |
 | Bash | `neko/launcher.sh`, `neko/patch-neko.sh` | ~220 |
 | Lua | `neko/streamiso.lua` (DVD menus and the Blu-ray pop-up menu inside VLC) | ~60 |
-| Config | `docker-compose.yml`, the Dockerfiles, `neko/vlc.conf` (supervisord) | ~240 |
+| Make + POSIX shell | `Makefile` (`make env`, which asks for the settings and writes `.env`) | ~380 |
+| Config | `docker-compose.yml` and its overrides, the Dockerfiles, `neko/vlc.conf` (supervisord), the CI workflow | ~330 |
 | SVG | logo and icons in `assets/` and `web/public/` | |
 
 **Tools and components**
@@ -179,7 +180,7 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 separate **fingerprint** (volume label, creation date, size for ISOs), so they survive renames and moves.
 
 **Player state file.** The catalog writes one line to `state/current` and the launcher in the Neko container acts on it:
-an ISO path (open as a DVD), `cd-s16l:<bin>` or `cd-s16b:<bin>` (raw audio CD image, little or big endian), `file:<path>`
+an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `cd-s16l:<bin>` or `cd-s16b:<bin>` (raw audio CD image, little or big endian), `file:<path>`
 (an ordinary audio file referenced by a cue sheet), or an empty file (close VLC). The launcher refuses any path outside
 `/media/` or containing `/../`.
 
@@ -197,7 +198,10 @@ an ISO path (open as a DVD), `cd-s16l:<bin>` or `cd-s16b:<bin>` (raw audio CD im
 | `POST /api/stop` | Stop and close VLC |
 | `GET /api/player`, `GET /api/player/status` | Player info, and state / time / volume / tracks (polled once per second) |
 | `POST /api/player/cmd` | Control VLC: `toggle`, `seek`, `volume`, `audio`, `subtitle`, `menu`, `nav`, `chapter_*`, `track*`, `start`, `resume_apply` |
-| `POST /api/rescan`, `GET /healthz` | Rescan the folders (also automatic every 30 s), health check |
+| `POST /api/disc/<id>/resume/clear` | Forget where a disc was left |
+| `GET /api/disc/<id>/posters`, `POST /api/disc/<id>/poster` | The posters TMDB has for a disc, and picking one |
+| `POST /api/stream/hls`, `GET /api/hls/<file>` | The plain video (HLS) for TVs without WebRTC |
+| `POST /api/rescan`, `GET /healthz` | Rescan the folders (also automatic every 30 s, in the background), health check |
 
 **Other settings.** Stream quality (`STREAM_RESOLUTION`, `STREAM_FPS`, `STREAM_BITRATE`) and DVD deinterlacing
 (`DVD_DEINTERLACE`) are set in `.env`: see [Stream quality](#stream-quality). The Neko container gets 1 GB of shared memory (`shm_size`), which a browser-like desktop needs. Neko's `NEKO_SESSION_IMPLICIT_HOSTING` is on, so
@@ -212,7 +216,7 @@ tests: `TMDB_API_URL`, `TMDB_IMAGE_URL`, `MUSICBRAINZ_URL`, `COVERART_URL`, `VLC
 |---|---|
 | Docker with Compose v2 | Runs both services |
 | [`ghcr.io/m1k1o/neko/vlc`](https://github.com/m1k1o/neko) image (Apache-2.0) | Linux desktop with VLC, streamed over WebRTC. VLC and libdvdnav come with it |
-| Go 1.24 (build image `golang:1.24-alpine`, run on `alpine:3.21`) | The catalog service, built when the image is |
+| Go 1.26 (build image `golang:1.26-alpine`, run on `alpine:3.23`) | The catalog service, built when the image is |
 | Node 22 (build image `node:22-alpine`), Preact, TypeScript, Vite | The web page, built when the image is (`web/package.json`) |
 | A modern browser with WebRTC | Viewing (desktop, phone, or a TV browser) |
 
@@ -240,7 +244,7 @@ Running StreamISO needs only Docker: the catalog image is built with Go and Node
 **Known gaps**
 - No login (see [Limitations and security](#limitations-and-security))
 - One viewing session at a time
-- Automated tests cover only parts of the server, and it has no CI yet
+- Automated tests cover only parts of the server (CI runs them, with the web page's, on every change)
 - Not yet verified against the real services in every case (see the note at the top)
 - Protected Blu-ray images, Blu-ray resume, CD images split into one file per track, and mixed-mode CDs are not
   supported
@@ -283,6 +287,7 @@ Test in a desktop browser first, then on the TV.
 | `NEKO_PORT` | `8081` | Player (Neko) web port |
 | `NEKO_PUBLIC_URL` | empty | Player URL if it sits behind a reverse proxy |
 | `API_KEY` | empty | Key the TV apps send to call the API (type it in their Settings). Without it, the API refuses other origins. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
+| `ALLOWED_HOSTS` | empty | Public names the library is opened by, comma-separated (e.g. `streamiso.example.com` behind a reverse proxy). IP addresses, `localhost`, names without dots and home or Tailscale names (`.local`, `.lan`, `.home.arpa`, `.ts.net`) always work; any other name is refused, against DNS rebinding. See [`docs/API.md`](docs/API.md#who-may-call-the-api) |
 | `TMDB_API_KEY` | empty | Enables automatic covers, synopses and genres |
 | `TMDB_LANGUAGE` | `en-US` | Language of TMDB results (e.g. `pt-BR`, `es-ES`). A title is found by its name in any language; its synopsis comes in this language, or in English when TMDB has no translation. After a change, the synopses and genres already found are fetched again in the new language (the match and the cover stay) |
 | `MUSICBRAINZ_CONTACT` | empty | E-mail or project URL sent in the User-Agent, as MusicBrainz asks |
@@ -301,6 +306,9 @@ WebRTC. So the picture you see depends on these `.env` settings, not on VLC:
 | `BLURAY_BITRATE` | `8000` | Video bit rate in kbit/s whenever the screen is taller than 720 lines (a Blu-ray at 1920x1080). Measured with one viewer, a Blu-ray film takes about 4.5 server cores at 1920x1080 and 10000 kbit/s, and about 2 at 1280x720: the server has no GPU, so VLC draws the picture in software (OpenGL, the only VLC output that shows Java menus) |
 | `HLS_BITRATE` | `2500` | Video bit rate in kbit/s of the plain video (HLS) for TVs that cannot use WebRTC. See below |
 | `DVD_DEINTERLACE` | `yadif` | How VLC removes the combing of interlaced DVDs: `yadif`, `yadif2x` (smoother, twice the frames, more CPU), `blend`, `bob`, or `off`. Discs flagged as progressive are left alone |
+| `ENCODER_THREADS` | `4` | Threads of the video encoder (x264 or VP8), for the stream and the plain video. `make env` gives a smaller CPU fewer |
+| `STREAM_KEYINT` | empty | **Experiment.** Frames between keyframes; empty is `STREAM_FPS`, one a second. Twice that saves bit rate for the same picture, but a viewer who connects (or a stream that reconnects) waits longer for the picture |
+| `STREAM_H264_PROFILE` | empty | **Experiment.** H.264 profile of the stream: empty is `constrained-baseline`, which every WebRTC client takes. `main` or `high` compress better (about 10% at the same bit rate), but some TVs and browsers then show no picture |
 
 Apply changes with `docker compose up -d`, which recreates the player container (an open disc is closed).
 
@@ -315,6 +323,20 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.vp8.yml
 
 (With `;` instead of `:` when Docker runs on Windows.) [`docker-compose.vp8.yml`](docker-compose.vp8.yml) only
 changes the codec and its encoder settings; the other stream settings still apply.
+
+**Encoding on an Intel GPU (Linux).** A small server (Celeron, Pentium Silver, N100...) may not keep up with x264, and
+the picture stutters. If it has an Intel GPU with Quick Sync, [`docker-compose.vaapi.yml`](docker-compose.vaapi.yml)
+encodes the stream, and the plain video below, on the GPU instead. First check that `vainfo` (package `vainfo`, with the
+`intel-media-va-driver-non-free` driver) lists `VAProfileH264...: VAEntrypointEncSlice`. Then set these in `.env`, with
+the number of the `render` group as `getent group render | cut -d: -f3` prints it:
+
+```ini
+COMPOSE_FILE=docker-compose.yml:docker-compose.vaapi.yml
+RENDER_GID=109
+```
+
+and run `docker compose up -d --build`, which builds the player on Neko's Intel image. `make env` finds such a GPU and
+fills both settings. VLC still draws the picture on the CPU.
 
 **Plain video (HLS) for old TVs.** Some TVs cannot use WebRTC at all: LG's webOS 3 TVs (2016–2017, and monitor TVs
 such as the 24TL520S) only have DTLS 1.0, and Neko requires DTLS 1.2. For them the server also offers the same screen
@@ -621,7 +643,9 @@ image. Whether you may use it depends on your country. Unprotected images work o
 - There is no login and the player password travels in a URL. **Use it only on a trusted local network or behind a VPN such as Tailscale. Do not expose it to the internet.**
 - VLC's remote-control port (4212) has no authentication. It is not published by the compose file; keep it that way.
 - Anyone who can reach the catalog can edit metadata and start or stop playback. Other websites cannot: the API
-  refuses requests from pages on other origins unless they carry `API_KEY` (see [`docs/API.md`](docs/API.md#who-may-call-the-api)).
+  refuses requests from pages on other origins unless they carry `API_KEY`, and requests that name the server by a
+  public name it was not given in `ALLOWED_HOSTS`, which a website could point at it (DNS rebinding). See
+  [`docs/API.md`](docs/API.md#who-may-call-the-api).
 - Change `NEKO_PASSWORD` and `NEKO_ADMIN_PASSWORD` from their defaults: port 8081 (the player) is reachable by anyone
   on the network, and the player password is all it asks for.
 - One viewing session at a time. The server encodes video live, so CPU use grows with resolution.
@@ -629,7 +653,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
 ## Roadmap
 
 - Optional login
-- More automated tests (playback, the VLC client) and CI for the server
+- More automated tests (playback, the VLC client)
 - Multiple simultaneous sessions (one player container per session)
 - Cover from the DVD menu frame when no image exists
 - CD images split into one file per track
@@ -639,6 +663,8 @@ image. Whether you may use it depends on your country. Unprotected images work o
 ```
 streamiso/
 ├── docker-compose.yml     the two services (catalog, neko)
+├── docker-compose.vp8.yml    override: VP8 instead of H.264
+├── docker-compose.vaapi.yml  override: H.264 encoded on an Intel GPU
 ├── .env.example           configuration template
 ├── Makefile               make env: asks for the settings and writes .env
 ├── catalog/               the library service (Go, see catalog/README.md)
@@ -661,6 +687,7 @@ streamiso/
 │   ├── patch-neko.sh      applies that script at container start
 │   └── vlc.conf           supervisor config that replaces the stock VLC startup
 ├── docs/API.md            the HTTP API, and who may call it
+├── .github/workflows/     CI: the catalog's and the web page's checks, the compose files and the images
 └── assets/                logo files and screenshots
 ```
 

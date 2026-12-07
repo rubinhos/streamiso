@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,7 +12,7 @@ import (
 	"streamiso/internal/compat"
 )
 
-const Version = "0.6.0"
+const Version = "0.7.0"
 
 type Config struct {
 	DVDDir, CDDir, BlurayDir           string
@@ -22,10 +23,11 @@ type Config struct {
 	NekoUser, NekoPassword             string
 	NekoInternalURL, NekoAdminPass     string
 	HLSDir                             string
-	PlayerInfoDir                      string // what the player writes for the catalog (the player-info volume)
-	StreamResolution, BlurayResolution string // the screen for discs, and for Blu-ray ("" keeps one size)
-	DVDMenuLanguage                    string // the player's DVD menu language (DVD_MENU_LANGUAGE), to read the same menus
-	APIKey                             string // lets other apps (the TV apps) call the API from any origin
+	PlayerInfoDir                      string   // what the player writes for the catalog (the player-info volume)
+	StreamResolution, BlurayResolution string   // the screen for discs, and for Blu-ray ("" keeps one size)
+	DVDMenuLanguage                    string   // the player's DVD menu language (DVD_MENU_LANGUAGE), to read the same menus
+	APIKey                             string   // lets other apps (the TV apps) call the API from any origin
+	AllowedHosts                       []string // public names the server is reached by (ALLOWED_HOSTS), besides IPs and home names
 	TMDBKey, TMDBLanguage              string
 	TMDBAPI, TMDBImg                   string
 	MBURL, CAAURL, MBContact           string
@@ -88,6 +90,16 @@ func Load() (Config, error) {
 	c.BlurayResolution = env("BLURAY_RESOLUTION", "")
 	c.DVDMenuLanguage = strings.ToLower(env("DVD_MENU_LANGUAGE", ""))
 	c.APIKey = compat.Strip(env("API_KEY", ""))
+	for _, h := range strings.Split(env("ALLOWED_HOSTS", ""), ",") {
+		// Each name as the Host check compares it: lower case, without a port or a final dot.
+		h = strings.ToLower(strings.TrimSpace(h))
+		if host, _, err := net.SplitHostPort(h); err == nil {
+			h = host
+		}
+		if h = strings.TrimSuffix(strings.Trim(h, "[]"), "."); h != "" {
+			c.AllowedHosts = append(c.AllowedHosts, h)
+		}
+	}
 	c.TMDBKey = compat.Strip(env("TMDB_API_KEY", ""))
 	c.TMDBLanguage = env("TMDB_LANGUAGE", "en-US")
 	c.TMDBAPI = strings.TrimRight(env("TMDB_API_URL", "https://api.themoviedb.org/3"), "/")
