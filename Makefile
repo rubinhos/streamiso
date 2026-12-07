@@ -80,17 +80,23 @@ first_dir() {
   return 1
 }
 
+# netstat before lsof: BusyBox's lsof (Alpine) ignores its options and lists every open file, so every port
+# looked taken.
 port_busy() {
   if has ss; then ss -ltn "sport = :$1" 2>/dev/null | tail -n +2 | grep -q .
-  elif has lsof; then lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
   elif has netstat; then netstat -an 2>/dev/null | grep -Eq "[.:]$1[[:space:]].*LISTEN"
+  elif has lsof; then lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null | grep -q .
   else return 1
   fi
 }
 
+# The first free port from $1 on, other than $2. After 100 taken ports, $1 itself: the check is wrong somewhere.
 free_port() {
   p=$1
-  while port_busy "$p" || [ "$p" = "${2:-}" ]; do p=$((p + 1)); done
+  while port_busy "$p" || [ "$p" = "${2:-}" ]; do
+    p=$((p + 1))
+    if [ $((p - $1)) -gt 100 ]; then p=$1; [ "$p" != "${2:-}" ] || p=$((p + 1)); break; fi
+  done
   [ "$p" = "$1" ] || note "port $1 is taken here, so $p is suggested"
   printf '%s' "$p"
 }
