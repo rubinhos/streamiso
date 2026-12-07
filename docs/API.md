@@ -230,7 +230,7 @@ file has been fetched for 30 seconds, the server stops the plain video.
 
 ### `GET /healthz`
 
-`{"ok": true, "version": "0.6.0"}` for health checks.
+`{"ok": true, "version": "0.7.0"}` for health checks.
 
 ## The video stream
 

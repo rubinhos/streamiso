@@ -12,7 +12,7 @@ import (
 	"streamiso/internal/compat"
 )
 
-const Version = "0.6.0"
+const Version = "0.7.0"
 
 type Config struct {
 	DVDDir, CDDir, BlurayDir           string

@@ -25,7 +25,7 @@ and plays them with the original menus, extras, audio tracks and subtitles. Play
 (VLC + libdvdnav) running on your server and streamed to the browser over WebRTC, so a TV or any device with a
 modern browser can use your discs without decoding anything itself.
 
-> **Status: early prototype (v0.6).** Built for a single viewer on a home network. See [Limitations and security](#limitations-and-security).
+> **Status: early prototype (v0.7).** Built for a single viewer on a home network. See [Limitations and security](#limitations-and-security).
 
 ## Screenshots
 
