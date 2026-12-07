@@ -77,6 +77,10 @@ func htmlError(w http.ResponseWriter, status int) {
 	fmt.Fprintf(w, "<!doctype html>\n<html lang=en>\n<title>%d %s</title>\n<h1>%s</h1>\n<p>%s</p>\n", status, t[0], t[0], t[1])
 }
 
+// immutableAge (a year) is the cache time of files whose name changes with their content; they are sent as
+// "immutable", so a browser never asks for them again.
+const immutableAge = 365 * 24 * 3600
+
 // serveFile sends a file: maxAge < 0 means "no-cache", and ctype "" guesses the type from its name.
 func serveFile(w http.ResponseWriter, r *http.Request, p string, maxAge int, ctype string) {
 	f, err := os.Open(p)
@@ -100,7 +104,10 @@ func serveFile(w http.ResponseWriter, r *http.Request, p string, maxAge int, cty
 		}
 	}
 	w.Header().Set("Content-Type", ctype)
-	if maxAge >= 0 {
+	if maxAge >= immutableAge {
+		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d, immutable", maxAge))
+		w.Header().Set("Expires", time.Now().Add(time.Duration(maxAge)*time.Second).UTC().Format(http.TimeFormat))
+	} else if maxAge >= 0 {
 		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", maxAge))
 		w.Header().Set("Expires", time.Now().Add(time.Duration(maxAge)*time.Second).UTC().Format(http.TimeFormat))
 	} else {
@@ -177,7 +184,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /player", page("player.html", -1, ""))
 	mux.HandleFunc("GET /static/{path...}", func(w http.ResponseWriter, r *http.Request) {
 		p := path.Clean("/" + r.PathValue("path"))
-		serveFile(w, r, s.staticFile(strings.TrimPrefix(p, "/")), -1, "")
+		maxAge := -1
+		if strings.HasPrefix(p, "/assets/") {
+			maxAge = immutableAge // Vite names these files after their content: a new build has new names
+		}
+		serveFile(w, r, s.staticFile(strings.TrimPrefix(p, "/")), maxAge, "")
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"ok": true, "version": config.Version})
