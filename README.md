@@ -95,7 +95,7 @@ The server does the work that an old DVD player would do, and any screen with a 
 - Remembers where you stopped, for DVDs and CDs (track and time). Discs in progress are listed first, under **Continue watching**, with a progress bar on the poster: click to continue, **↺** to start over, **✕** to remove it from the list (it then starts over)
 
 **Setup**
-- Docker Compose, no GPU required, no build step for the front end
+- Docker Compose, no GPU required, nothing to install besides Docker (the web page is built inside the image)
 - Separate folders for DVDs and CDs (`DVD_DIR`, `CD_DIR`)
 
 ## How it works
@@ -130,17 +130,18 @@ Some of the decisions behind the code, for anyone reading or contributing:
 
 ## Technical overview
 
-**Languages and sizes** (about 7,700 lines in total, without documentation)
+**Languages and sizes** (about 11,900 lines in total, without documentation)
 
 | Language | Where | Lines |
 |---|---|---|
-| Go 1.26 | `catalog/cmd`, `catalog/internal`: HTTP API, use cases, rules, and the adapters for files, VLC, Neko, TMDB and MusicBrainz | ~6,770 |
+| Go 1.26 | `catalog/cmd`, `catalog/internal`: HTTP API, use cases, rules, and the adapters for files, VLC, Neko, TMDB and MusicBrainz (with ~690 lines of tests) | ~7,220 |
 | TypeScript + Preact | `web/src`: the library and the player pages | ~2,870 |
 | JavaScript | `neko/neko-inject.html` (bridge between the stream and the player page) | ~200 |
 | CSS | `web/src/library/library.css`, `web/src/player/player.css` | ~630 |
 | Bash | `neko/launcher.sh`, `neko/patch-neko.sh` | ~220 |
 | Lua | `neko/streamiso.lua` (DVD menus and the Blu-ray pop-up menu inside VLC) | ~60 |
-| Config | `docker-compose.yml`, the Dockerfiles, `neko/vlc.conf` (supervisord) | ~240 |
+| Make + POSIX shell | `Makefile` (`make env`, which asks for the settings and writes `.env`) | ~380 |
+| Config | `docker-compose.yml` and its overrides, the Dockerfiles, `neko/vlc.conf` (supervisord), the CI workflow | ~330 |
 | SVG | logo and icons in `assets/` and `web/public/` | |
 
 **Tools and components**
@@ -179,7 +180,7 @@ headless Chromium with Playwright for UI checks, and small mock servers standing
 separate **fingerprint** (volume label, creation date, size for ISOs), so they survive renames and moves.
 
 **Player state file.** The catalog writes one line to `state/current` and the launcher in the Neko container acts on it:
-an ISO path (open as a DVD), `cd-s16l:<bin>` or `cd-s16b:<bin>` (raw audio CD image, little or big endian), `file:<path>`
+an ISO path (open as a DVD), `bluray:<iso>` (a Blu-ray image, with its menus), `cd-s16l:<bin>` or `cd-s16b:<bin>` (raw audio CD image, little or big endian), `file:<path>`
 (an ordinary audio file referenced by a cue sheet), or an empty file (close VLC). The launcher refuses any path outside
 `/media/` or containing `/../`.
 
@@ -197,7 +198,10 @@ an ISO path (open as a DVD), `cd-s16l:<bin>` or `cd-s16b:<bin>` (raw audio CD im
 | `POST /api/stop` | Stop and close VLC |
 | `GET /api/player`, `GET /api/player/status` | Player info, and state / time / volume / tracks (polled once per second) |
 | `POST /api/player/cmd` | Control VLC: `toggle`, `seek`, `volume`, `audio`, `subtitle`, `menu`, `nav`, `chapter_*`, `track*`, `start`, `resume_apply` |
-| `POST /api/rescan`, `GET /healthz` | Rescan the folders (also automatic every 30 s), health check |
+| `POST /api/disc/<id>/resume/clear` | Forget where a disc was left |
+| `GET /api/disc/<id>/posters`, `POST /api/disc/<id>/poster` | The posters TMDB has for a disc, and picking one |
+| `POST /api/stream/hls`, `GET /api/hls/<file>` | The plain video (HLS) for TVs without WebRTC |
+| `POST /api/rescan`, `GET /healthz` | Rescan the folders (also automatic every 30 s, in the background), health check |
 
 **Other settings.** Stream quality (`STREAM_RESOLUTION`, `STREAM_FPS`, `STREAM_BITRATE`) and DVD deinterlacing
 (`DVD_DEINTERLACE`) are set in `.env`: see [Stream quality](#stream-quality). The Neko container gets 1 GB of shared memory (`shm_size`), which a browser-like desktop needs. Neko's `NEKO_SESSION_IMPLICIT_HOSTING` is on, so
@@ -240,7 +244,7 @@ Running StreamISO needs only Docker: the catalog image is built with Go and Node
 **Known gaps**
 - No login (see [Limitations and security](#limitations-and-security))
 - One viewing session at a time
-- Automated tests cover only parts of the server, and it has no CI yet
+- Automated tests cover only parts of the server (CI runs them, with the web page's, on every change)
 - Not yet verified against the real services in every case (see the note at the top)
 - Protected Blu-ray images, Blu-ray resume, CD images split into one file per track, and mixed-mode CDs are not
   supported
@@ -649,7 +653,7 @@ image. Whether you may use it depends on your country. Unprotected images work o
 ## Roadmap
 
 - Optional login
-- More automated tests (playback, the VLC client) and CI for the server
+- More automated tests (playback, the VLC client)
 - Multiple simultaneous sessions (one player container per session)
 - Cover from the DVD menu frame when no image exists
 - CD images split into one file per track
@@ -683,6 +687,7 @@ streamiso/
 │   ├── patch-neko.sh      applies that script at container start
 │   └── vlc.conf           supervisor config that replaces the stock VLC startup
 ├── docs/API.md            the HTTP API, and who may call it
+├── .github/workflows/     CI: the catalog's and the web page's checks, the compose files and the images
 └── assets/                logo files and screenshots
 ```
 
