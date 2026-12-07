@@ -208,7 +208,7 @@ func (s *Server) Handler() http.Handler {
 				htmlError(w, 500)
 			}
 		}()
-		if !s.guard(w, r) {
+		if !s.checkHost(w, r) || !s.guard(w, r) {
 			return
 		}
 		if r.Method == http.MethodOptions { // CORS preflights

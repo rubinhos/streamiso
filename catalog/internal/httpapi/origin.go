@@ -2,8 +2,11 @@ package httpapi
 
 import (
 	"crypto/subtle"
+	"log"
+	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -20,8 +23,50 @@ import (
 //     "null", which any website can send too, from a sandboxed frame, so the origin alone proves nothing.
 //
 // Images (<img>) and the plain video (<video>) are fetched without an Origin, so they keep working anywhere.
+//
+// The Origin check trusts the Host header, and DNS rebinding defeats that: a website makes its own name resolve
+// to this server's address, so its pages become "same origin" with the catalog, and could read the player's
+// password. hostAllowed refuses every request whose Host is a public name that ALLOWED_HOSTS does not list.
 
 const keyHeader = "X-StreamISO-Key"
+
+// Names that a website cannot make its own: the domains of home networks, mDNS and Tailscale's MagicDNS.
+var localSuffixes = []string{".localhost", ".local", ".lan", ".home", ".internal", ".home.arpa", ".ts.net"}
+
+// hostAllowed: the request names this server by an IP address, localhost, a name without dots (a machine on the
+// network, or the compose service), a home-network name, or one of the names in ALLOWED_HOSTS.
+func hostAllowed(host string, allowed []string) bool {
+	name := HostName(host)
+	if name == "" || name == "localhost" || !strings.Contains(name, ".") || net.ParseIP(name) != nil {
+		return true
+	}
+	for _, s := range localSuffixes {
+		if strings.HasSuffix(name, s) {
+			return true
+		}
+	}
+	return slices.Contains(allowed, name)
+}
+
+// HostName is a Host header without its port, in lower case and without a final dot ("[::1]:8080" gives "::1").
+func HostName(host string) string {
+	host = strings.ToLower(strings.TrimSpace(host))
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return strings.TrimSuffix(strings.Trim(host, "[]"), ".")
+}
+
+// checkHost answers 403 to a request for a name the server does not know (see hostAllowed). false means it did.
+func (s *Server) checkHost(w http.ResponseWriter, r *http.Request) bool {
+	if hostAllowed(r.Host, s.cfg.AllowedHosts) {
+		return true
+	}
+	log.Printf("Refused a request for host %q: add it to ALLOWED_HOSTS in .env if this server is reached by that name", HostName(r.Host))
+	jsonError(w, http.StatusForbidden, "This server is not reached by the name "+HostName(r.Host)+
+		": add it to ALLOWED_HOSTS in the server's .env")
+	return false
+}
 
 // sameOrigin: the page's origin is this server, by the address the browser used (Host, or the Host a reverse
 // proxy was asked for).

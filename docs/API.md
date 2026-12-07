@@ -23,6 +23,13 @@ can read that error ("Missing or wrong API key"); without it, no other origin ge
 
 `<img>` and `<video>` send no `Origin`, so covers and the plain video load from anywhere.
 
+**The name the server is reached by.** Every request, pages included, must name the server in its `Host` header by
+an IP address, `localhost`, a name without dots (`nas`), a home-network name (`.local`, `.lan`, `.home`, `.internal`,
+`.home.arpa`) or a Tailscale MagicDNS name (`.ts.net`). Any other name gets `403` unless it is listed in
+`ALLOWED_HOSTS` (comma-separated, e.g. `streamiso.example.com` behind a reverse proxy that keeps the `Host`). This
+stops DNS rebinding, where a website points its own name at the server's address, so that its pages pass for the
+server's own origin.
+
 ## The playback flow
 
 1. `GET /api/discs` to list the library.

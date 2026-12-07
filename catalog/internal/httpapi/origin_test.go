@@ -22,6 +22,44 @@ func guarded(cfg config.Config, method, target, origin string, header map[string
 	return w, s.guard(w, r)
 }
 
+func TestHostAllowed(t *testing.T) {
+	allowed := []string{"streamiso.example.com"}
+	cases := []struct {
+		host string
+		ok   bool
+	}{
+		{"192.168.0.10:8080", true},
+		{"192.168.0.10", true},
+		{"[fe80::1]:8080", true},
+		{"localhost:8080", true},
+		{"nas:8080", true},                    // a machine on the network
+		{"catalog:8080", true},                // the compose service, behind a proxy
+		{"tv-server.local:8080", true},        // mDNS
+		{"server.home.arpa", true},            // home network
+		{"server.tail1234.ts.net:8080", true}, // Tailscale MagicDNS
+		{"", true},                            // HTTP/1.0 without Host
+		{"STREAMISO.example.com.:8080", true}, // in ALLOWED_HOSTS, any case, final dot
+		{"rebind.evil.example:8080", false},   // DNS rebinding: a website's own name
+		{"example.com", false},
+		{"localhost.evil.example", false},
+	}
+	for _, c := range cases {
+		if got := hostAllowed(c.host, allowed); got != c.ok {
+			t.Errorf("hostAllowed(%q) = %v, want %v", c.host, got, c.ok)
+		}
+	}
+}
+
+func TestCheckHostRefusesUnknownNames(t *testing.T) {
+	s := &Server{cfg: config.Config{}}
+	r := httptest.NewRequest("GET", "/api/player", nil)
+	r.Host = "rebind.evil.example:8080"
+	w := httptest.NewRecorder()
+	if s.checkHost(w, r) || w.Code != http.StatusForbidden {
+		t.Fatalf("checkHost let a public name through (status %d)", w.Code)
+	}
+}
+
 func TestGuard(t *testing.T) {
 	keyed := config.Config{APIKey: "s3cret"}
 	closed := config.Config{}
