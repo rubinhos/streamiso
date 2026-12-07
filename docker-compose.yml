@@ -30,17 +30,18 @@ services:
 
       # Video: H.264 (x264). docker-compose.vp8.yml and docker-compose.vaapi.yml replace the pipeline.
       # Bit rate is BLURAY_BITRATE when the screen is taller than 720 lines, STREAM_BITRATE otherwise.
+      # STREAM_KEYINT (frames between keyframes) and STREAM_H264_PROFILE are experiments; empty keeps 1 s and baseline.
       NEKO_DESKTOP_SCREEN: "${STREAM_RESOLUTION}@${STREAM_FPS}"
       NEKO_CAPTURE_VIDEO_CODEC: "h264"
       NEKO_CAPTURE_VIDEO_IDS: "main"
-      NEKO_CAPTURE_VIDEO_PIPELINES: '{"main":{"fps":${STREAM_FPS},"gst_prefix":"! video/x-raw,format=I420","gst_encoder":"x264enc","gst_params":{"threads":"4","bitrate":"height > 720 ? ${BLURAY_BITRATE} : ${STREAM_BITRATE}","key-int-max":"${STREAM_FPS}","byte-stream":"true","tune":"zerolatency","speed-preset":"veryfast"},"gst_suffix":"! video/x-h264,stream-format=byte-stream,profile=constrained-baseline"}}'
+      NEKO_CAPTURE_VIDEO_PIPELINES: '{"main":{"fps":${STREAM_FPS},"gst_prefix":"! video/x-raw,format=I420","gst_encoder":"x264enc","gst_params":{"threads":"${ENCODER_THREADS:-4}","bitrate":"height > 720 ? ${BLURAY_BITRATE} : ${STREAM_BITRATE}","key-int-max":"${STREAM_KEYINT:-${STREAM_FPS}}","byte-stream":"true","tune":"zerolatency","speed-preset":"veryfast"},"gst_suffix":"! video/x-h264,stream-format=byte-stream,profile=${STREAM_H264_PROFILE:-constrained-baseline}"}}'
 
       # HLS for TVs without working WebRTC (webOS 3). Started by the catalog only while such a TV watches.
       NEKO_CAPTURE_BROADCAST_AUTOSTART: "false"
       NEKO_CAPTURE_BROADCAST_PIPELINE: >-
         ximagesrc display-name={display} show-pointer=false use-damage=false
         ! video/x-raw,framerate=${STREAM_FPS}/1 ! videoconvert ! queue
-        ! x264enc threads=4 bitrate=${HLS_BITRATE} key-int-max=${STREAM_FPS} byte-stream=true
+        ! x264enc threads=${ENCODER_THREADS:-4} bitrate=${HLS_BITRATE} key-int-max=${STREAM_FPS} byte-stream=true
         tune=zerolatency speed-preset=veryfast ! video/x-h264,profile=main ! h264parse ! queue ! mux.
         pulsesrc device={device} ! audio/x-raw,channels=2 ! audioconvert ! audioresample
         ! voaacenc bitrate=128000 ! aacparse ! queue ! mux.

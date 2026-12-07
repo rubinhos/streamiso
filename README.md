@@ -302,6 +302,9 @@ WebRTC. So the picture you see depends on these `.env` settings, not on VLC:
 | `BLURAY_BITRATE` | `8000` | Video bit rate in kbit/s whenever the screen is taller than 720 lines (a Blu-ray at 1920x1080). Measured with one viewer, a Blu-ray film takes about 4.5 server cores at 1920x1080 and 10000 kbit/s, and about 2 at 1280x720: the server has no GPU, so VLC draws the picture in software (OpenGL, the only VLC output that shows Java menus) |
 | `HLS_BITRATE` | `2500` | Video bit rate in kbit/s of the plain video (HLS) for TVs that cannot use WebRTC. See below |
 | `DVD_DEINTERLACE` | `yadif` | How VLC removes the combing of interlaced DVDs: `yadif`, `yadif2x` (smoother, twice the frames, more CPU), `blend`, `bob`, or `off`. Discs flagged as progressive are left alone |
+| `ENCODER_THREADS` | `4` | Threads of the video encoder (x264 or VP8), for the stream and the plain video. `make env` gives a smaller CPU fewer |
+| `STREAM_KEYINT` | empty | **Experiment.** Frames between keyframes; empty is `STREAM_FPS`, one a second. Twice that saves bit rate for the same picture, but a viewer who connects (or a stream that reconnects) waits longer for the picture |
+| `STREAM_H264_PROFILE` | empty | **Experiment.** H.264 profile of the stream: empty is `constrained-baseline`, which every WebRTC client takes. `main` or `high` compress better (about 10% at the same bit rate), but some TVs and browsers then show no picture |
 
 Apply changes with `docker compose up -d`, which recreates the player container (an open disc is closed).
 
@@ -316,6 +319,20 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.vp8.yml
 
 (With `;` instead of `:` when Docker runs on Windows.) [`docker-compose.vp8.yml`](docker-compose.vp8.yml) only
 changes the codec and its encoder settings; the other stream settings still apply.
+
+**Encoding on an Intel GPU (Linux).** A small server (Celeron, Pentium Silver, N100...) may not keep up with x264, and
+the picture stutters. If it has an Intel GPU with Quick Sync, [`docker-compose.vaapi.yml`](docker-compose.vaapi.yml)
+encodes the stream, and the plain video below, on the GPU instead. First check that `vainfo` (package `vainfo`, with the
+`intel-media-va-driver-non-free` driver) lists `VAProfileH264...: VAEntrypointEncSlice`. Then set these in `.env`, with
+the number of the `render` group as `getent group render | cut -d: -f3` prints it:
+
+```ini
+COMPOSE_FILE=docker-compose.yml:docker-compose.vaapi.yml
+RENDER_GID=109
+```
+
+and run `docker compose up -d --build`, which builds the player on Neko's Intel image. `make env` finds such a GPU and
+fills both settings. VLC still draws the picture on the CPU.
 
 **Plain video (HLS) for old TVs.** Some TVs cannot use WebRTC at all: LG's webOS 3 TVs (2016–2017, and monitor TVs
 such as the 24TL520S) only have DTLS 1.0, and Neko requires DTLS 1.2. For them the server also offers the same screen
@@ -642,6 +659,8 @@ image. Whether you may use it depends on your country. Unprotected images work o
 ```
 streamiso/
 ├── docker-compose.yml     the two services (catalog, neko)
+├── docker-compose.vp8.yml    override: VP8 instead of H.264
+├── docker-compose.vaapi.yml  override: H.264 encoded on an Intel GPU
 ├── .env.example           configuration template
 ├── Makefile               make env: asks for the settings and writes .env
 ├── catalog/               the library service (Go, see catalog/README.md)
