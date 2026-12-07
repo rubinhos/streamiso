@@ -12,7 +12,7 @@
 
 <p align="center">
   <img alt="Docker Compose" src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white">
-  <img alt="Go 1.24" src="https://img.shields.io/badge/Go-1.24-00ADD8?logo=go&logoColor=white">
+  <img alt="Go 1.26" src="https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white">
   <img alt="Vibe coded" src="https://img.shields.io/badge/vibe-coded-ff69b4">
   <img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue">
   <img alt="Status: early prototype" src="https://img.shields.io/badge/status-early%20prototype-orange">
@@ -134,7 +134,7 @@ Some of the decisions behind the code, for anyone reading or contributing:
 
 | Language | Where | Lines |
 |---|---|---|
-| Go 1.24 | `catalog/cmd`, `catalog/internal`: HTTP API, use cases, rules, and the adapters for files, VLC, Neko, TMDB and MusicBrainz | ~6,770 |
+| Go 1.26 | `catalog/cmd`, `catalog/internal`: HTTP API, use cases, rules, and the adapters for files, VLC, Neko, TMDB and MusicBrainz | ~6,770 |
 | TypeScript + Preact | `web/src`: the library and the player pages | ~2,870 |
 | JavaScript | `neko/neko-inject.html` (bridge between the stream and the player page) | ~200 |
 | CSS | `web/src/library/library.css`, `web/src/player/player.css` | ~630 |
@@ -212,7 +212,7 @@ tests: `TMDB_API_URL`, `TMDB_IMAGE_URL`, `MUSICBRAINZ_URL`, `COVERART_URL`, `VLC
 |---|---|
 | Docker with Compose v2 | Runs both services |
 | [`ghcr.io/m1k1o/neko/vlc`](https://github.com/m1k1o/neko) image (Apache-2.0) | Linux desktop with VLC, streamed over WebRTC. VLC and libdvdnav come with it |
-| Go 1.24 (build image `golang:1.24-alpine`, run on `alpine:3.21`) | The catalog service, built when the image is |
+| Go 1.26 (build image `golang:1.26-alpine`, run on `alpine:3.23`) | The catalog service, built when the image is |
 | Node 22 (build image `node:22-alpine`), Preact, TypeScript, Vite | The web page, built when the image is (`web/package.json`) |
 | A modern browser with WebRTC | Viewing (desktop, phone, or a TV browser) |
 
