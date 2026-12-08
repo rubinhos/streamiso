@@ -44,14 +44,16 @@ export function DiscItem({ d, aliases, actions, inProgress }: { d: Disc; aliases
           {pct !== null && (
             <span class="progress"><span style={{ width: Math.max(3, Math.min(100, pct)) + "%" }} /></span>
           )}
-          <span class="kindtag">{d.kind === "cd" ? "🎵 CD" : d.format === "bluray" ? "💿 Blu-ray" : "🎞️ DVD"}</span>
+          <span class="badges">
+            <span class="kindtag">{d.kind === "cd" ? "🎵 CD" : d.format === "bluray" ? "💿 Blu-ray" : "🎞️ DVD"}</span>
+            <span class="ribbon">{"✓ " + cap(seenWord(d))}</span>
+          </span>
         </Cover>
         <span class="title">{d.title}</span>
         <span class="sub">{subText(d) || formatSize(d.size)}</span>
         {d.genres.length > 0 && <span class="genres">{discTags(aliases, d).slice(0, 3).join(" · ")}</span>}
         {d.resume && <span class="resume">{"▶ " + resumeText(d)}</span>}
       </button>
-      <span class="ribbon">{"✓ " + cap(seenWord(d))}</span>
       <div class="tools">
         {d.resume && (
           <button type="button" class="tool" title="Start over" onClick={stop(() => actions.play(d, false))}>{"↺"}</button>
@@ -92,7 +94,10 @@ export function GroupItem({ g, aliases, open }: { g: Group; aliases: Record<stri
         onClick={() => open(g.key)}
       >
         <Cover id={first.id} v={first.cover_v} fill={first.cover_fill}>
-          <span class="kindtag">{"📀 " + g.discs.length + " discs"}</span>
+          <span class="badges">
+            <span class="kindtag">{"📀 " + g.discs.length + " discs"}</span>
+            <span class="ribbon">{"✓ Watched"}</span>
+          </span>
         </Cover>
         <span class="title">{g.name}</span>
         <span class="sub">
@@ -105,7 +110,6 @@ export function GroupItem({ g, aliases, open }: { g: Group; aliases: Record<stri
           <span class="resume">{"▶ Continue" + (rs && rs.disc !== null && rs.disc !== undefined ? " disc " + rs.disc : "")}</span>
         )}
       </button>
-      <span class="ribbon">{"✓ Watched"}</span>
     </div>
   );
 }

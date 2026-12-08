@@ -147,12 +147,25 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 }
 .card .genres { font-size: 13px; opacity: .8; }
 
-.item.watched .cover { opacity: .5; }
-.item .ribbon {
+/* The labels at the foot of the cover: the kind on the left and, for a watched disc, a label on the right (the
+   top corners are the action buttons'). When both do not fit, the watched label goes up a line, still on the
+   right. */
+.card .cover .badges {
   position: absolute;
   left: 8px;
-  top: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+/* a watched disc: the picture fades and the label shows */
+.item.watched .cover img { opacity: .5; }
+.card .cover .ribbon {
   display: none;
+  margin-left: auto;
   padding: 3px 9px;
   font-size: 12px;
   font-weight: 700;
@@ -162,7 +175,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   border-radius: 999px;
   pointer-events: none;
 }
-.item.watched .ribbon { display: block; }
+.item.watched .card .cover .ribbon { display: block; }
 /* resume position: thin bar over the bottom of the cover, and a line of text */
 .card .cover .progress {
   position: absolute; left: 0; right: 0; bottom: 0; height: 5px;
@@ -176,9 +189,6 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .item.cd .card .cover { aspect-ratio: 1 / 1; }
 .ed-cover.cd img { aspect-ratio: 1 / 1; }
 .card .cover .kindtag {
-  position: absolute;
-  left: 8px;
-  bottom: 8px;
   padding: 3px 9px;
   font-size: 12px;
   font-weight: 700;
@@ -198,7 +208,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .item.stack .card:focus .cover, .item.stack .card:hover .cover {
   box-shadow: 5px -5px 0 -1px #30333b, 10px -10px 0 -2px #3c3f48, 0 12px 32px rgba(0, 0, 0, .55);
 }
-.item.stack .ribbon, .item.stack .tools { top: 18px; }
+.item.stack .tools { top: 18px; }
 
 /* ---------- season (list of discs) ---------- */
 #season { z-index: 15; }  /* under the "opening" overlay and the editor */
